@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OmniSub (Colab)</title>
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<!-- Tăng số v= mỗi khi sửa style.css hoặc app.js, để trình duyệt luôn tải bản mới nhất -->
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<div class="conn-banner" id="connBanner">⚠️ Mất kết nối tới backend — đang thử kết nối lại...</div>
+<div class="layout">
+  <div class="sidebar">
+    <div class="brand"><div class="dot">🎙️</div>OmniSub</div>
+    <div class="navitem active" data-tab="tts">🔊 Đọc văn bản</div>
+    <div class="navitem" data-tab="library">📚 Thư viện giọng nói</div>
+    <div class="navitem" data-tab="voices">🎤 Giọng nói của bạn</div>
+    <div class="navitem" data-tab="history">🕘 Lịch sử</div>
+  </div>
+  <div class="main">
+    <div class="topbar">
+      <button class="theme-toggle" id="themeToggle" onclick="toggleTheme()" title="Chuyển chế độ sáng/tối">🌙</button>
+    </div>
+
+    <!-- TTS TAB -->
+    <div class="tab-section active" id="tab-tts">
+      <div class="tab-header">
+        <h1>Đọc văn bản</h1>
+        <p class="sub">Chuyển văn bản thành giọng nói bằng OmniVoice, chạy local trên Colab.</p>
+      </div>
+      <div class="tab-body">
+        <div class="tts-columns">
+          <div class="tts-left">
+            <div class="card">
+              <label>Văn bản cần đọc</label>
+              <textarea id="ttsText" placeholder="Nhập văn bản cần đọc..." oninput="updateCounts()"></textarea>
+              <div class="row between">
+                <span class="counts" id="charCount">0 ký tự</span>
+                <span class="counts" id="wordCount">0 từ</span>
+              </div>
+              <div class="status" id="lengthWarning"></div>
+              <div class="srt-opts">
+                <label class="srt-check"><input type="checkbox" id="srtOn" onchange="onSrtOptionsChanged()"> Xuất phụ đề .srt</label>
+                <div class="srt-fields" id="srtFields" style="display:none">
+                  <select id="srtProfile" onchange="onSrtOptionsChanged()" title="Khung hình của video">
+                    <option value="landscape">Khung ngang 16:9 (42 ký tự/dòng)</option>
+                    <option value="portrait">Khung dọc 9:16 (28 ký tự/dòng)</option>
+                  </select>
+                  <select id="srtLang" onchange="onSrtOptionsChanged()" title="Ngôn ngữ của văn bản">
+                    <option value="auto">Ngôn ngữ: tự nhận diện</option>
+                    <option value="vi">Tiếng Việt</option>
+                    <option value="en">English</option>
+                  </select>
+                </div>
+              </div>
+              <div class="row between">
+                <span class="counts">Giọng: <strong id="selectedVoiceName">Mặc định</strong></span>
+                <button class="btn" id="genBtn" onclick="generateTTS()">▷ Tạo giọng đọc</button>
+              </div>
+              <div class="status" id="ttsStatus"></div>
+            </div>
+          </div>
+
+          <div class="tts-right">
+            <div class="card">
+              <div class="segmented">
+                <button class="seg-btn active" id="segVoices" onclick="switchRightTab('voices')">Giọng nói</button>
+                <button class="seg-btn" id="segHistory" onclick="switchRightTab('history')">Lịch sử</button>
+              </div>
+
+              <div id="rightPanel-voices">
+                <div class="search-box">
+                  <span class="icon">🔍</span>
+                  <input type="text" id="voiceSearch" placeholder="Tìm giọng nói..." oninput="renderVoicePicker()">
+                </div>
+                <div id="voicePickerList"></div>
+              </div>
+
+              <div id="rightPanel-history" style="display:none">
+                <div id="historyPanelList"><div class="empty">Chưa có lịch sử nào.</div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- LIBRARY TAB -->
+    <div class="tab-section" id="tab-library">
+      <div class="tab-header">
+        <h1>Thư viện giọng nói</h1>
+        <p class="sub">Toàn bộ giọng bạn đã lưu — dùng lại ở tab "Đọc văn bản" hoặc xoá nếu không cần nữa. <span class="refresh-link" onclick="loadVoices()">Làm mới</span></p>
+      </div>
+      <div class="tab-body">
+        <div class="card">
+          <div id="voiceList"><div class="empty">Chưa có giọng nào — sang tab "Giọng nói của bạn" để tạo giọng đầu tiên.</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VOICES TAB (create/record) -->
+    <div class="tab-section" id="tab-voices">
+      <div class="tab-header">
+        <h1>Giọng nói của bạn</h1>
+        <p class="sub">Ghi âm hoặc upload một đoạn mẫu (3–10 giây) để nhân bản giọng — giọng lưu xong sẽ hiện ở tab "Thư viện giọng nói".</p>
+      </div>
+      <div class="tab-body">
+        <div class="card">
+          <label>Tên giọng nói</label>
+          <input type="text" id="voiceName" placeholder="VD: Giọng của tôi" maxlength="80">
+          <div class="row">
+            <button class="btn secondary" id="recBtn" onclick="toggleRecord()">🎙️ Bắt đầu ghi âm</button>
+            <input type="file" id="fileInput" accept="audio/*" style="display:none" onchange="onFileChosen()">
+            <button class="btn secondary" onclick="document.getElementById('fileInput').click()">📁 Upload file</button>
+          </div>
+          <div class="status" id="recStatus"></div>
+          <audio id="refPreview" controls style="display:none;margin-top:12px"></audio>
+          <div class="row">
+            <button class="btn" id="saveVoiceBtn" onclick="saveVoiceProfile()" disabled>Lưu vào thư viện</button>
+          </div>
+          <div class="status" id="voiceStatus"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- HISTORY TAB -->
+    <div class="tab-section" id="tab-history">
+      <div class="tab-header">
+        <h1>Lịch sử</h1>
+        <p class="sub">Các đoạn đã tạo trong phiên làm việc này (mất khi tải lại trang hoặc Colab ngắt session).</p>
+      </div>
+      <div class="tab-body">
+        <div class="card">
+          <div id="historyList"><div class="empty">Chưa có lịch sử nào.</div></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Bottom player bar -->
+<div class="player-bar" id="playerBar">
+  <input type="range" class="player-seek" id="playerSeek" min="0" max="100" value="0" oninput="seekPlayer()">
+  <div class="player-icon">🎵</div>
+  <div class="player-info">
+    <div class="pname" id="playerName">—</div>
+    <div class="pmeta" id="playerMeta">—</div>
+  </div>
+  <div class="player-time" id="playerTime">0:00 / 0:00</div>
+  <div class="player-controls">
+    <button class="pbtn play" id="playPauseBtn" onclick="togglePlayPause()" title="Phát/Tạm dừng">▷</button>
+    <button class="pbtn" onclick="stopPlayer()" title="Dừng">⏹</button>
+    <button class="pbtn speed" id="speedBtn" onclick="cycleSpeed()" title="Tốc độ">1x</button>
+    <a class="pbtn" id="playerDownload" download title="Tải xuống">⬇️</a>
+    <a class="pbtn" id="playerDownloadSrt" download title="Tải phụ đề .srt" style="display:none;font-size:12px;font-weight:700">SRT</a>
+    <button class="pbtn" id="muteBtn" onclick="toggleMute()" title="Tắt/Bật tiếng">🔊</button>
+    <button class="pbtn" onclick="closePlayer()" title="Đóng">✕</button>
+  </div>
+  <audio id="playerAudio" style="display:none"></audio>
+</div>
+<audio id="libPreviewAudio" style="display:none"></audio>
+
+<script src="app.js?v=2"></script>
+</body>
+</html>
